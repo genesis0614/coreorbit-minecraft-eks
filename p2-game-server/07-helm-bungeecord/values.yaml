@@ -38,7 +38,7 @@ config: |
   timeout: 30000
   log_commands: false
   network_compression_threshold: 256
-  online_mode: false
+  online_mode: true
   disabled_commands:
   - disabledcommandhere
   servers:
@@ -70,9 +70,7 @@ config: |
   remote_ping_timeout: 5000
   reject_transfers: false
   prevent_proxy_connections: false
-  groups:
-    md_5:
-    - admin
+  groups: {}
   connection_throttle: 4000
   stats: 5d0e71f5-6962-491a-ad9c-f28bed714083
   connection_throttle_limit: 3
