@@ -1,0 +1,269 @@
+﻿CoreOrbit 면접 질문 리스트 (총 50문항)
+============================
+
+50개 질문 · 50개 답변 예시
+읽는 법: Q는 질문, A는 답변 예시입니다. 대괄호 [ ]가 있는 곳은 본인의 실제 경험과 결과로 바꿔 주세요.
+
+질문 구성
+- 프로젝트·역할·아키텍처: 8문항
+- Terraform·네트워크 기초 및 설계: 14문항
+- EKS·IAM·애드온: 16문항
+- 보안·장애·운영·개선: 12문항
+
+────────────────────────────────────────────────────────────────────────
+[01] 프로젝트와 본인 역할 (1-8)
+────────────────────────────────────────────────────────────────────────
+Q01. CoreOrbit 프로젝트의 목적과 전체 아키텍처를 1분 안에 설명해 주세요.
+A01. CoreOrbit은 Terraform으로 AWS 네트워크와 EKS 기반을 만들고, Kubernetes에 Minecraft
+     서버와 BungeeCord, ELK 로그 분석 구성을 올리는 프로젝트입니다. 저는 그중 Terraform 인프라와 EKS 설정을
+     담당했습니다.
+
+Q02. 본인이 맡은 Terraform 및 EKS 설정 범위와 다른 팀원의 담당 범위는 어떻게 나뉘었나요?
+A02. 저는 Terraform의 network/EKS 모듈과 클러스터·노드 그룹·IAM·애드온 설정을 맡았습니다. 서비스 매니페스트나
+     ELK 등 팀원별 경계는 실제 협업 범위에 맞게 설명하겠습니다.
+
+Q03. Terraform 코드로 만든 리소스와 수동 또는 별도 도구로 구성한 리소스를 구분해 설명해 주세요.
+A03. 저장소상 Terraform은 VPC, 서브넷, IGW, NAT Gateway, 라우팅, EKS, IAM, 관리형 노드 그룹과
+     일부 애드온을 정의합니다. EFS 생성·마운트 타깃과 일부 CSI 설정 및 애플리케이션 배포는 README 절차상 CLI나
+     Kubernetes/Helm으로 별도 진행합니다.
+
+Q04. VPC부터 EKS 클러스터와 워커 노드까지 리소스가 생성되는 흐름을 설명해 주세요.
+A04. Root module이 network 모듈을 먼저 호출하고 그 출력인 서브넷 ID를 eks 모듈에 전달합니다. EKS
+     클러스터가 생성된 뒤 노드 그룹과 필요한 애드온이 설정되는 의존 관계입니다.
+
+Q05. 모듈을 network와 eks로 나눈 이유와 모듈 간 입력·출력은 어떻게 연결했나요?
+A05. 네트워크와 클러스터의 책임을 분리해 각 모듈을 이해·재사용·검증하기 쉽게 하려는 목적입니다. 모듈 출력으로 subnet ID를
+     내보내고 EKS 모듈 입력으로 전달합니다.
+
+*
+Q06. 설계 과정에서 본인이 내린 중요한 기술적 결정 하나와 그 근거는 무엇인가요?
+A06. 예를 들면 public/private subnet을 두 AZ에 나누고 워커 노드를 private subnet에 둔 점을 설명할
+     수 있습니다. [본인이 실제로 결정한 항목을 골라 당시 대안과 판단 근거를 덧붙이세요.]
+
+*EKS 모듈에 관해 설명
+Q07. 개발·검증 중 발생한 가장 어려운 인프라 문제와 해결 과정을 설명해 주세요.
+A07. [실제로 겪은 오류]가 발생했고, [로그/plan/이벤트 등 확인 근거]로 [원인]을 좁힌 뒤 [수정]했습니다. 마지막에
+     [재검증 방법과 결과]까지 말하면 문제 해결 과정이 분명해집니다.
+
+Q08. 현재 구성에서 운영 환경으로 확장한다면 가장 먼저 바꾸고 싶은 부분은 무엇인가요?
+A08. 우선 원격 state와 잠금을 구성하고 provider/Terraform 버전을 고정하겠습니다. 이어서 워크로드 IAM을
+     IRSA로 분리하고 EKS API 접근과 노드 SSH를 제한하며, AZ별 NAT 등 가용성 개선을 검토하겠습니다.
+
+────────────────────────────────────────────────────────────────────────
+[02] Terraform·네트워크 기초 및 설계 (9-22)
+────────────────────────────────────────────────────────────────────────
+Q09. Terraform의 provider, resource, data source, module은 각각 어떤 역할을 하나요?
+A09. Provider는 AWS 같은 API와 Terraform의 연결을 정의하고, resource는 생성·관리할 리소스, data
+     source는 기존 정보를 조회합니다. Module은 관련 리소스를 입력·출력으로 묶어 재사용하는 단위입니다.
+
+Q10. 이 프로젝트에서 `for_each`를 사용한 부분은 무엇이며, `count` 대신 선택한 이유는 무엇인가요?
+A10. 서브넷과 IAM 정책 연결 등에 `for_each`를 사용해 map/set 항목별 리소스를 만들었습니다. 각 항목을 안정적인
+     키로 식별할 수 있어 목록 순서 변경에 민감한 `count`보다 변경 추적에 유리합니다.
+
+Q11. Terraform의 dependency graph는 어떻게 만들어지며, 명시적 `depends_on`은 언제 필요한가요?
+A11. 리소스 참조를 통해 암묵적 의존성이 그래프에 만들어집니다. 코드 참조만으로 표현되지 않는 순서 의존성에 한해
+     `depends_on`을 쓰며, 불필요하게 사용하면 병렬성이 줄어들 수 있습니다.
+
+Q12. `terraform plan`과 `terraform apply`를 어떤 순서와 기준으로 사용했나요?
+A12. init으로 provider와 모듈을 준비하고 fmt/validate로 형식과 구성을 확인한 뒤 plan을 검토합니다.
+     생성·변경·삭제와 교체가 예상과 일치할 때만 apply하며, 적용 후 실제 리소스 상태를 확인합니다.
+
+Q13. Terraform state에는 무엇이 저장되며, state 유실이나 손상을 어떻게 복구하겠습니까?
+A13. State는 Terraform이 관리하는 리소스와 실제 AWS 리소스의 연결 정보 및 속성을 기록합니다. 안전한 백업과 이전
+     버전 복구를 우선하고, 실제 리소스가 남아 있으면 import나 refresh 후 plan으로 코드와 state를 맞춥니다.
+
+Q14. 팀원이 동시에 apply하지 못하게 하고 state를 안전하게 공유하려면 어떻게 구성하겠습니까?
+A14. 당시 Terraform 인프라는 혼자 담당했기 때문에 팀 간 state 공유는 구성하지 않았습니다.
+     협업한다면 S3 원격 backend의 같은 state를 공유하고, 버전 관리·암호화·공개 접근 차단과
+     최소 권한을 적용하겠습니다. 또한 사용하는 Terraform 버전에 맞는 state 잠금을 설정하고
+     복구 절차를 마련하겠습니다.
+
+     보충: 같은 state에 한 사람이 apply하는 동안 다른 사람이 apply하면 잠금 획득에 실패합니다.
+     `-lock-timeout=5m`처럼 지정하면 그 시간 동안 잠금 획득을 재시도할 수 있습니다.
+     잠금은 동시 변경을 막지만, apply 실패 시 이미 생성된 리소스의 자동 롤백을 보장하지는 않습니다.
+     S3의 현재 state는 갱신되며, 버전 관리를 켜면 이전 버전도 복구에 활용할 수 있습니다.
+
+     추가: A14. S3 원격 backend에 state를 두고 버전 관리와 암호화를 켜며, 
+     사용하는 Terraform 버전에 맞는 state 잠금 기능을 설정하겠습니다. 
+     IAM 권한을 제한하고 backend 복구 절차도 마련하겠습니다.
+
+Q15. 코드 변경 없이 AWS 콘솔에서 리소스를 바꿨다면 drift를 어떻게 탐지하고 처리하겠습니까?
+A15. `terraform plan`으로 차이를 확인하고, 의도된 콘솔 변경이면 코드를 갱신해 관리 대상으로 반영합니다. 의도되지
+     않은 변경은 승인 후 코드 기준으로 복구하고, 중요한 변경 전후에는 state와 리소스 영향을 검토합니다.
+
+Q16. Terraform provider 버전 조건이 `>= 5.0`으로 지정된 경우 재현성에 어떤 영향이 있으며 어떻게
+     보완하겠습니까?
+A16. `>= 5.0`은 이후 호환 버전 중 어떤 버전이 설치될지 달라질 수 있어 환경별 결과의 재현성이 약해질 수 있습니다. 검증한
+     버전 범위를 고정하고 `.terraform.lock.hcl`을 커밋하며 Terraform CLI 버전도 팀에서 통일하겠습니다.
+
+Q17. 이 VPC에 public/private subnet을 각 두 개씩, 서로 다른 AZ에 둔 이유는 무엇인가요?
+A17. 두 AZ에 subnet을 분산하면 AZ 하나의 장애에도 일부 용량을 유지하고 EKS/로드밸런서의 다중 AZ 배치를 지원할 수
+     있습니다. Public subnet은 외부 진입점, private subnet은 워커 노드 같은 내부 자원에 사용합니다.
+
+Q18. Public subnet과 private subnet의 차이를 라우팅과 외부 통신 관점에서 설명해 주세요.
+A18. Public subnet은 연결된 route table에 IGW로 향하는 경로가 있어 외부 통신이 가능하고, public
+     IP도 필요할 수 있습니다. Private subnet은 IGW 직접 경로 대신 NAT를 통해 outbound 통신만 하도록
+     구성합니다.
+
+Q19. Internet Gateway와 NAT Gateway는 각각 어떤 트래픽 경로에 사용되나요?
+A19. IGW는 VPC와 인터넷 사이의 경로를 제공하고 public subnet의 인터넷 송수신에 쓰입니다. NAT Gateway는
+     private subnet의 outbound 연결을 중개하며 외부에서 private 자원으로 먼저 연결하는 것은 허용하지
+     않습니다.
+
+Q20. Private subnet 두 개가 하나의 NAT Gateway를 공유할 때 비용, 가용성, AZ 간 트래픽 측면의 장단점은
+     무엇인가요?
+A20. NAT Gateway 하나를 공유하면 비용과 운영 대상은 줄지만, 그 NAT가 있는 AZ에 장애가 나면 다른 AZ도 영향을
+     받을 수 있고 AZ 간 트래픽 비용·지연이 생길 수 있습니다. 높은 가용성이 중요하면 AZ별 NAT와 각 AZ의 private
+     route를 고려합니다.
+
+Q21. 현재 private route table의 기본 경로가 NAT Gateway를 향하는 이유와 보안상 의미는 무엇인가요?
+A21. Private subnet의 `0.0.0.0/0` 경로는 인터넷 방향 outbound 연결을 NAT로 보내 패키지 다운로드
+     등은 가능하게 하면서 직접 inbound 경로는 만들지 않습니다. 실제 접근 통제는 보안 그룹과 NACL, NAT 동작을 함께
+     확인해야 합니다.
+
+Q22. 서브넷 CIDR이 겹치거나 AZ 설정이 잘못되면 어떤 문제가 발생하며 배포 전에 어떻게 검증하겠습니까?
+A22. CIDR 중복은 라우팅 충돌과 통신 실패를 만들고, 잘못된 AZ는 배포 불가나 예상치 못한 가용성 저하를 일으킵니다. CIDR
+     목록과 AZ 가용성을 검토하고 Terraform validate/plan 및 AWS 리전의 subnet 제약을 확인하겠습니다.
+
+────────────────────────────────────────────────────────────────────────
+[03] EKS·IAM·애드온 (23-38)
+────────────────────────────────────────────────────────────────────────
+Q23. EKS control plane과 data plane의 책임은 어떻게 다르며, 관리형 노드 그룹은 어떤 일을 맡나요?
+A23. AWS가 관리하는 control plane은 Kubernetes API와 제어 기능을 제공하고, data plane은 실제
+     Pod를 실행하는 노드와 네트워크로 구성됩니다. Managed node group은 EC2 노드의 프로비저닝과 교체·수명주기
+     관리를 AWS에 맡깁니다.
+
+Q24. 이 구성에서 EKS 클러스터와 워커 노드가 각각 별도 IAM role을 사용하는 이유는 무엇인가요?
+A24. Cluster role은 EKS control plane이 클러스터 리소스를 관리할 때 사용하고, node role은 EC2
+     워커가 EKS에 등록하고 이미지 등을 가져올 때 사용합니다. 역할 분리는 권한과 책임을 나누는 데 중요합니다.
+
+Q25. 노드 IAM role에 연결한 정책 중 최소 권한 관점에서 재검토가 필요한 것은 무엇인가요?
+A25. 노드 role에 워크로드·컨트롤러 권한까지 함께 붙이지 않았는지 검토해야 합니다. 특히 Cluster Autoscaler와
+     Load Balancer Controller 권한은 전용 workload role로 분리하고, EBS 정책도 필요한 주체와 권한
+     범위에 맞추는 게 좋습니다.
+
+Q26. Cluster Autoscaler와 AWS Load Balancer Controller 권한을 노드 role에 부여하는 방식의
+     위험은 무엇이며 대안은 무엇인가요?
+A26. 노드 role 공유 시 해당 노드의 여러 Pod가 불필요한 권한을 사용할 위험이 있습니다. IRSA 또는 지원되는 EKS
+     Pod Identity로 컨트롤러별 IAM role을 연결하고 trust policy와 정책을 최소 권한으로 설정하겠습니다.
+
+Q27. IRSA는 무엇이며, OIDC provider와 service account를 어떻게 연결하나요?
+A27. IRSA는 Kubernetes service account와 AWS IAM role을 OIDC 기반으로 연결해 Pod별 임시
+     자격 증명을 제공합니다. 클러스터 OIDC provider를 등록하고, role trust policy의
+     issuer·audience·service account subject를 제한한 뒤 해당 service account를
+     Pod에서 사용합니다.
+
+Q28. VPC CNI용 IAM role의 trust policy에서 `aud`와 `sub` 조건은 각각 어떤 목적을 하나요?
+A28. `aud`는 토큰의 대상이 STS인지 확인하고 `sub`는 허용할 namespace/service account를 특정합니다.
+     조건을 둘 다 제한하면 다른 workload가 role을 임의로 맡는 위험을 줄입니다.
+
+Q29. `aws_eks_cluster`의 public/private API endpoint 설정을 설명하고, 운영 환경에서 접근을
+     어떻게 제한하겠습니까?
+A29. 설정은 public과 private endpoint를 모두 켜 내부 네트워크와 허용된 외부 경로에서 API에 접근할 수
+     있습니다. 운영에서는 private 접근을 기본으로 하고 public이 필요하면 승인된 CIDR만 허용하며 관리자 인증과 로깅을
+     강화하겠습니다.
+
+Q30. EKS access entry와 access policy association은 무엇이며, 현재 호출자의 principal에
+     cluster-admin 권한을 부여하는 구성은 어떤 주의점이 있나요?
+A30. Access entry는 IAM principal과 EKS 접근을 연결하고 policy association은 그
+     principal에 Kubernetes 권한 범위를 부여합니다. 현재 실행한 principal에 cluster-wide
+     admin을 주는 방식은 배포 주체가 과도한 권한을 갖거나 주체가 바뀔 때 접근을 잃을 수 있어 전용 역할과 제한된 범위가
+     바람직합니다.
+
+Q31. EKS 인증 모드가 `API`일 때 기존 `aws-auth` ConfigMap 방식과 어떤 차이가 있나요?
+A31. `API` 모드는 EKS API의 access entry를 통해 IAM principal 접근을 관리합니다.
+     `aws-auth` ConfigMap에 의존하는 예전 매핑 방식과 달리 접근 설정을 EKS API 리소스로 명시적으로 관리할 수
+     있습니다.
+
+Q32. 워커 노드의 `remote_access`와 SSH key pair 설정은 어떤 위험을 만들며, 접근을 어떻게
+     대체·제한하겠습니까?
+A32. SSH key가 노드에 열려 있으면 키 유출이나 넓은 네트워크 허용으로 직접 접근 위험이 커집니다. 기본적으로 원격 SSH를
+     끄고, 필요한 경우 승인된 네트워크와 최소 인원으로 제한하거나 SSM Session Manager 같은 감사 가능한 접근을
+     사용하겠습니다.
+
+Q33. Managed node group의 desired, min, max 크기는 어떤 기준으로 정하고 서로 어떤 관계를 갖나요?
+A33. Desired는 평상시 목표 수, min은 하한, max는 상한입니다. 워크로드 수요·AZ 장애 여유·비용 한도와 함께 정하고
+     `min <= desired <= max`를 지켜야 합니다.
+
+Q34. Cluster Autoscaler가 노드 수를 조정하는 조건과, 이 Terraform 설정의 노드 태그·IAM 정책이 그
+     동작을 어떻게 지원하나요?
+A34. 스케줄되지 못한 Pod가 있고 기존 노드로 수용할 수 없을 때 Cluster Autoscaler가 노드 그룹 규모를 늘릴 수
+     있습니다. 반대로 여유 노드가 있고 Pod를 옮길 수 있으면 줄일 수 있으며, 정책 권한과 태그가 대상 그룹을 식별하도록
+     지원합니다.
+
+Q35. EKS subnet의 `kubernetes.io/role/elb`와
+     `kubernetes.io/role/internal-elb` 태그는 어떤 리소스 탐색에 사용되나요?
+A35. `kubernetes.io/role/elb`는 외부용 로드밸런서에 적합한 subnet을,
+     `kubernetes.io/role/internal-elb`는 내부용 subnet을 컨트롤러가 찾도록 돕습니다. 클러스터 태그와
+     실제 라우팅 특성도 맞아야 합니다.
+
+Q36. VPC CNI, CoreDNS, kube-proxy 애드온이 맡는 역할과 배포 순서의 고려사항은 무엇인가요?
+A36. VPC CNI는 Pod 네트워크 주소 연결, CoreDNS는 클러스터 DNS, kube-proxy는 Service 트래픽
+     전달을 담당합니다. 버전과 Kubernetes 호환성, IAM, 클러스터/노드 준비 순서를 확인하고 필요한 선행 애드온부터
+     적용합니다.
+
+Q37. 애드온 버전을 `most_recent = true`로 선택하고 conflict를 `OVERWRITE`로 처리할 때 발생할 수
+     있는 문제는 무엇인가요?
+A37. `most_recent`는 같은 코드라도 시간이 지나며 다른 버전이 선택될 수 있고, `OVERWRITE`는 수동 변경이나
+     기존 사용자 설정을 덮어쓸 수 있습니다. 테스트한 명시적 버전과 충돌 해결 계획을 두고 단계적으로 업데이트하는 게 안전합니다.
+
+Q38. EKS Kubernetes 버전 업그레이드 전에 확인하고 단계적으로 검증할 항목은 무엇인가요?
+A38. 지원 종료 일정, 애드온·컨트롤러·API 호환성, deprecated API, 워크로드 disruption과 용량을
+     확인합니다. 개발/검증 클러스터에서 먼저 업그레이드하고 백업·롤백 계획과 관찰 기간을 둔 뒤 운영에 적용하겠습니다.
+
+────────────────────────────────────────────────────────────────────────
+[04] 보안·장애·운영·개선 (39-50)
+────────────────────────────────────────────────────────────────────────
+Q39. EKS audit/authenticator 로그를 활성화한 이유와 이 로그로 조사할 수 있는 상황을 설명해 주세요.
+A39. Audit 로그는 Kubernetes API 요청과 변경 주체를 조사하고 authenticator 로그는 IAM 인증 문제를
+     분석하는 데 유용합니다. 장애 원인 분석과 보안 감사에 쓰되 보존 기간과 접근 권한도 제한해야 합니다.
+
+Q40. 노드가 `NotReady`가 되면 네트워크, IAM, kubelet, 리소스 중 무엇부터 어떤 순서로 확인하겠습니까?
+A40. 먼저 `kubectl get nodes`와 describe/events로 상태와 증상을 확인하고, 노드 상태·EC2
+     상태·네트워크·EKS 연결을 살핍니다. 이어 kubelet/시스템 로그, IAM 권한, 디스크·메모리·IP 부족을 구분해 원인을
+     좁히겠습니다.
+
+Q41. Pod가 이미지를 가져오지 못하거나 ECR 인증에 실패하면 어떤 로그와 권한을 확인하겠습니까?
+A41. Pod events의 `ImagePullBackOff` 원인과 이미지 경로·태그·리전·네트워크를 확인합니다. ECR 인증의
+     경우 노드 IAM 권한 또는 workload 권한과 토큰/레지스트리 접근을 점검하고 관련 Pod 이벤트와 노드 로그를
+     확인합니다.
+
+Q42. Pod가 외부 인터넷에 연결되지 않을 때 라우트, NAT, 보안 그룹, DNS를 어떻게 점검하겠습니까?
+A42. Pod에서 DNS 조회와 목적지 연결을 각각 시험해 DNS 문제와 라우팅 문제를 나눕니다. Private subnet의 NAT
+     경로·NAT 상태·보안 그룹 egress·NACL 반환 경로·DNS 설정 순으로 확인합니다.
+
+Q43. EKS API public endpoint는 열어 두되 승인된 네트워크만 접근하도록 하려면 어떤 설정을 추가하겠습니까?
+A43. `public_access_cidrs`로 관리망/VPN의 CIDR만 허용하고, private endpoint 접근을 위해 관리
+     작업을 VPC 내부에서 수행하겠습니다. IAM 권한을 분리하고 감사 로그를 활성화합니다.
+
+Q44. 노드 role에 권한을 계속 추가하는 대신 workload 단위로 AWS 권한을 격리하면 어떤 보안 이점이 있나요?
+A44. IRSA/Pod Identity를 쓰면 각 workload가 필요한 권한만 받고 다른 Pod가 노드 공용 자격 증명을 이용할
+     위험이 줄어듭니다. 역할별 trust condition과 정책을 좁히고 자격 증명 사용을 감사할 수 있습니다.
+
+Q45. NAT Gateway 단일 구성의 장애 영향을 줄이고 가용성을 높이려면 네트워크를 어떻게 개선하겠습니까?
+A45. 각 AZ에 NAT Gateway와 EIP를 두고 각 AZ의 private route를 같은 AZ의 NAT로 보내면 AZ 장애와
+     교차 AZ 트래픽 영향을 줄입니다. 비용과 함께 NAT 장애 감지 및 복구도 검증하겠습니다.
+
+Q46. 노드·Pod 확장과 비용 통제를 함께 달성하기 위해 어떤 지표와 제한을 설정하겠습니까?
+A46. CPU·메모리 요청/사용량, Pod 대기, 노드 용량, 네트워크·스토리지 지표를 보고 HPA와 Cluster
+     Autoscaler를 조합합니다. Resource requests/limits, 최소·최대 노드, 예산·알림을 설정해 무제한
+     확장을 막습니다.
+
+Q47. Terraform plan에서 예상치 못한 교체(destroy/create)가 보이면 apply 전에 어떻게 판단하고
+     대응하겠습니까?
+A47. Apply를 멈추고 plan의 변경 주소와 replacement 원인, 참조 변경, provider 차이를 확인합니다. 중요한
+     리소스는 AWS 실제 상태와 state를 대조하고 영향·백업·승인 후에만 수정해 다시 plan을 확인합니다.
+
+Q48. 이 저장소의 현재 Terraform 구성을 협업·운영용으로 바꾼다면 state backend, 잠금, 비밀값 관리를 어떻게
+     설계하겠습니까?
+A48. S3 backend에 암호화·버전 관리·잠금을 적용하고 state 접근을 IAM으로 제한하겠습니다. 민감값은 저장소에 넣지
+     않고 Secrets Manager나 안전한 CI secret으로 주입하며, provider와 CLI 버전을 고정하겠습니다.
+
+Q49. 이 프로젝트에서 본인이 만든 설정의 성공 여부를 어떤 검증 기준과 결과로 설명할 수 있나요?
+A49. 이 질문은 실제 결과를 말해야 합니다. 예를 들어 [Terraform plan/validate 통과], [클러스터·노드
+     Ready], [애드온 정상], [검증한 접근 또는 장애 시나리오] 중 본인이 직접 확인한 항목과 증거를 제시하겠습니다.
+
+Q50. 이 프로젝트를 다시 한다면 Terraform과 EKS 영역에서 어떤 개선을 먼저 구현하고, 그 효과를 어떻게 측정하겠습니까?
+A50. 원격 state/잠금과 CI 검증, 버전 고정, IRSA 기반 최소 권한, 제한된 EKS API 접근을 먼저 적용하겠습니다.
+     재현 가능한 plan, 권한 범위, 복구 시간, AZ 장애 시 가용성 같은 지표로 개선 효과를 확인하겠습니다.
+
